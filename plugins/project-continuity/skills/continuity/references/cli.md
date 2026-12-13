@@ -1,35 +1,39 @@
 # Project Continuity 离线工具
 
-在技能目录运行 Python 3.9+，仅使用标准库。把下列 `./demo` 换成已存在的项目目录，在项目内调用则把脚本路径换成实际安装路径。所有路径相对项目根计算，文件使用 UTF-8。可用 `-h` 查看参数。命令不会访问网络、调用模型或启动服务。
+使用 Python 3.11+，仅使用标准库。进入目标项目，在这里调用技能内脚本。下例中 `$PC` 是当前已加载的 `scripts/continuity.py` 绝对路径。普通命令核对实际工作目录，不能从另一个项目传入本项目路径，不能跨越嵌套仓库、子项目或独立插件开关。所有路径相对项目根计算，文件使用 UTF-8。可用 `-h` 查看参数。命令不会访问网络、调用模型或启动服务。
 
 ## 新建与同步
 
 ```sh
-python -B scripts/continuity.py init ./demo --name 示例 --timezone Asia/Shanghai
-python -B scripts/continuity.py init ./demo --name 示例 --timezone Asia/Shanghai --write
-python -B scripts/continuity.py new ./demo 2026-05-12-校验 --topic 订单 --title 数量校验 --goal "只做离线校验方案，交付正反例" --next "核对现有规则"
-python -B scripts/continuity.py new ./demo 2026-05-12-校验 --topic 订单 --title 数量校验 --goal "只做离线校验方案，交付正反例" --next "核对现有规则" --write
-python -B scripts/continuity.py sync ./demo
-python -B scripts/continuity.py sync ./demo --write
-python -B scripts/continuity.py check ./demo --strict
+python3 -B "$PC" init . --name 示例 --timezone Asia/Shanghai
+python3 -B "$PC" init . --name 示例 --timezone Asia/Shanghai --write
+python3 -B "$PC" new . 2026-05-12-校验 --topic 订单 --title 数量校验 --goal "只做离线校验方案，交付正反例" --next "核对现有规则"
+python3 -B "$PC" new . 2026-05-12-校验 --topic 订单 --title 数量校验 --goal "只做离线校验方案，交付正反例" --next "核对现有规则" --write
+python3 -B "$PC" sync .
+python3 -B "$PC" sync . --write
+python3 -B "$PC" check . --strict
 ```
 
-- `init` 创建 AGENTS、PROJECT、STATUS、历史索引、维护与决策入口。只在授权建立的新台账使用。遇已有同名内容或工作页会停下。完整初始化后重复执行保留现状。填入真实规则、定位和取舍，未知的保留待对齐。
+- `init` 创建 PROJECT、STATUS、历史索引，保留原指令和其他配置，追加提示与项目开关。只在授权建立的新台账使用。遇同名资料冲突或已有工作页会停下。完整初始化后重复执行保留现状。填入真实规则、定位和取舍，未知的保留待对齐。
 - `new` 在标准台账创建工作并同步。日期按项目所在时区填写。可用 `--owner` 指定执行者，重复 `--rule R-标识` 关联已有的现行约定。主题与 ID 使用简单文件名，避免系统保留名和路径分隔符。每个字段一行。工作状态为进行中，尚未执行。按真实情况及时修正。
 - `sync` 从标准布局的工作页重算索引、活动表。首页标题和八个字段按[工作页模板](../assets/work-log.template.md)填写，首个正文二级标题用「进展」。关闭时状态写「已关闭，完成离线方案」等具体结果。执行者未知填「未知」，无占用、无待核实或无关联约定的字段填「无」，多个 ID 用顿号分隔。
 
-三个命令默认仅列拟变化的路径。加 `--write` 才写入，完成后核对文件差异。`new` 会写一个新页和两处导航。首次接入见[初始化说明](setup.md)。
+`connect <根>` 与 `disconnect <根>` 只改变接入状态，保留 v1 数据。所有写命令默认仅列拟变化的路径。加 `--write` 才写入，完成后核对文件差异。`new` 会写一个新页和两处导航。首次接入见[初始化说明](setup.md)。
 
 ## 选择上下文、评估影响和检查
 
 ```sh
-python -B scripts/continuity.py context ./demo --work 2026-05-12-校验
-python -B scripts/continuity.py context ./demo --topic 订单 --action 新增错误响应
-python -B scripts/continuity.py context ./demo --topic 订单 --discuss
-python -B scripts/continuity.py context ./demo --rule R-errors
-python -B scripts/continuity.py impact ./demo R-errors
-python -B scripts/continuity.py check ./demo --strict
+python3 -B "$PC" probe .
+python3 -B "$PC" context . --active
+python3 -B "$PC" context . --work 2026-05-12-校验
+python3 -B "$PC" context . --topic 订单 --action 新增错误响应
+python3 -B "$PC" context . --topic 订单 --discuss
+python3 -B "$PC" context . --rule R-errors
+python3 -B "$PC" impact . R-errors
+python3 -B "$PC" check . --strict
 ```
+
+`--active` 单独读取活动表管理区，避免载入整个项目。`context` 和 `impact` 每页默认最多 3200 字符正文，`--budget` 范围 256 至 12000。出现分页提醒时，按原参数加 `--page 2` 等接读，不能凭片段省略适用约束。
 
 最后两条涉及 R-errors 的查询需要项目已定义该 ID。`context` 至少给一个范围，可重复指定专题名、动作或条目。它只解析 `docs/topics/*.md` 的直接子文件，不读取其链接指向的正文。没有语义检索。工作查询按 ID 在各业务主题下直接定位工作页，不解析历史索引或活动表。待核实动作遮蔽下一步，关闭工作仅作历史。默认隐藏推断和退役条目，待复核和待决只显示提醒。具体读法见[上下文选择](context-selection.md)。
 
@@ -39,5 +43,5 @@ python -B scripts/continuity.py check ./demo --strict
 
 ## 同步失败怎么办
 
-- 自动写入仅限带配对管理标记的导航和新建文件。管理区内的表格由工具生成，保留区外手写文字。区内校验值不匹配时，先保存差异，把合法编辑并入工作页或区外，恢复最后一份可信管理区后再同步。不能靠重算校验值掩盖修改。发现已登记的工作缺失时，先核实原页和恢复依据。
+- 同步仅修改带配对管理标记的导航。管理区内的表格由工具生成，保留区外手写文字。区内校验值不匹配时，先保存差异，把合法编辑并入工作页或区外，恢复最后一份可信管理区后再同步。不能靠重算校验值掩盖修改。发现已登记的工作缺失时，先核实原页和恢复依据。
 - 项目已有锁或协调方式时沿用。共享写入串行处理。写前预检目标，替换已有文件前再比较原始字节，无法防住所有并发竞争。中断可能只写完部分文件。先核实实际文件和他人编辑。新工作页已存在时只补 `sync`，不重复 `new`。首次初始化中断按模板补齐缺项，严禁删除已有规则重来。

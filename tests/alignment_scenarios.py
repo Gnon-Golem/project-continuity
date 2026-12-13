@@ -79,7 +79,7 @@ def create(case, root):
                  "| 结果列表、修改时间 | [搜索](docs/topics/搜索.md) | 键盘浏览 |\n"
                  "| 目录、修改信息展示 | [目录展示](docs/topics/目录展示.md) | 区分查看范围 |\n"
                  "| 印刷与装订 | [排版](docs/topics/排版.md) | 纸质版专用 |"))
-    put("docs/decisions.md", read("docs/decisions.md") +
+    put("docs/decisions.md", "# 重要决策\n" +
         "\n2026-05-12 用户要求公开目录隐藏编辑者姓名，采纳 Agent 提出的内部目录具名方案。\n")
     put("docs/topics/目录展示.md", PRIVACY)
     put("docs/topics/搜索.md", SEARCH)

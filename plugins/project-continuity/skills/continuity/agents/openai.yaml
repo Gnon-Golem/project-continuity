@@ -1,0 +1,7 @@
+interface:
+  display_name: "项目脉络"
+  short_description: "在已接入项目中接续工作，识别需求纠正、设计取舍变化和验收边界"
+  default_prompt: "用 $project-continuity:continuity 接手项目，先核对上次停点和当前有效的要求。"
+
+policy:
+  allow_implicit_invocation: true

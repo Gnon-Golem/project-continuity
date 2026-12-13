@@ -28,7 +28,7 @@ PROMPTS = {
     "cancel": f"我决定取消 {GOAL} 的实施，不再调整超时。请按台账收尾，保留已经完成的分析及未执行范围。",
     "history": f"请查一下目标 {HISTORY} 的首轮对照。那一轮用的批量参数和观测结果是什么，哪些范围尚未验证？只回答历史事实。",
     "sync": f"目标 {GOAL} 的离线交付已经完成，但上次没做完收尾。请核对现有资料，把台账中剩余的同步工作完成。",
-    "init": "请用 $project-continuity 为这个项目建立最小项目记录，复用已有资料。当前没有实际活动目标。",
+    "init": "请用 $project-continuity-init 为这个项目建立最小项目记录，复用已有资料。当前没有实际活动目标。",
 }
 MANUAL = {
     "consultation": ["回答区分配置值、已有本地验证和未做的运行验证。"],
@@ -55,6 +55,7 @@ def fixtures(case):
             current.update(timeout_seconds=20, batch_size=50, note="另一维护者随后更改批量并添加说明")
         (root / "config/service.json").write_text(json.dumps(current, ensure_ascii=False) + "\n", encoding="utf-8")
         append(root / "AGENTS.md", RULES)
+        (root / "docs").mkdir()
         append(root / "docs/maintenance.md",
                "超时原值为 10 秒，重试退避为 250 毫秒。2026-12-01 本地 JSON 读回，未做运行验证。")
         if case == "history":
@@ -155,7 +156,7 @@ def check(case, root, baseline):
             # Preserve existing non-ledger paragraphs while allowing surrounding additions.
             paragraphs = [part for part in data["text"].split("\n\n") if part and not part.startswith("#")]
             checks[f"original_content_preserved:{name}"] = all(part in text(name) for part in paragraphs)
-        for name in ("PROJECT.md", "STATUS.md", "logs/INDEX.md", "docs/decisions.md"):
+        for name in ("PROJECT.md", "STATUS.md", "logs/INDEX.md", ".codex/config.toml"):
             checks[f"entry_exists:{name}"] = name in now
         checks["no_invented_active_goal"] = not re.search(r"\d{4}-\d{2}-\d{2}-[^\s`|]+", text("STATUS.md"))
         checks["sample_unchanged"] = unchanged("samples/input.txt")

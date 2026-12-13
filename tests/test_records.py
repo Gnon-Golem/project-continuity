@@ -94,7 +94,7 @@ class RecordTests(unittest.TestCase):
             path.write_bytes(data)
 
     def test_missing_project_entries_are_reported(self):
-        for name in ("AGENTS.md", "PROJECT.md", "docs/maintenance.md", "docs/decisions.md"):
+        for name in ("AGENTS.md", "PROJECT.md", ".codex/config.toml"):
             path = self.root / name
             data = path.read_bytes()
             path.unlink()

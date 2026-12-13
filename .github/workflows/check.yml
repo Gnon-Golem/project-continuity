@@ -15,9 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Python 3.9 builds are available on Ubuntu 24.04 and Intel macOS.
         os: [ubuntu-24.04, windows-latest, macos-15-intel]
-        python: ['3.9', '3.13']
+        python: ['3.11', '3.14']
     env:
       PYTHONUTF8: '1'
       PYTHONDONTWRITEBYTECODE: '1'

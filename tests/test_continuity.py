@@ -7,9 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from fixture_tools import ROOT, invoke
+from fixture_tools import ROOT, SKILL, invoke
 
-CLI = ROOT / "scripts/continuity.py"
+CLI = SKILL / "scripts/continuity.py"
 GOAL = "2026-05-12-数量校验"
 OTHER = "2026-04-22-方案复核"
 WORK = f"logs/订单/{GOAL}/工作.md"
@@ -56,7 +56,7 @@ class ContinuityTests(unittest.TestCase):
         if self.script == CLI:
             return invoke(self.project, action, *args, code=code)
         res = subprocess.run([sys.executable, "-B", str(self.script), action,
-                              str(self.project), *args], check=False, text=True, capture_output=True, timeout=20)
+                              str(self.project), *args], cwd=self.project, check=False, text=True, capture_output=True, timeout=20)
         result = res.stdout + res.stderr
         self.assertNotIn("Traceback", result)
         self.assertEqual(res.returncode, code, result)
@@ -98,7 +98,7 @@ class ContinuityTests(unittest.TestCase):
         self.call("init", *INIT, "--w", code=2)
         self.assertEqual(list(self.project.iterdir()), [])
         self.init()
-        self.assertEqual(len(self.snapshot()), 6)
+        self.assertEqual(len(self.snapshot()), 5)
         self.assertFalse(any(b"{{" in b for b in self.snapshot().values()))
         before = self.snapshot()
         self.new(write=False)
@@ -116,7 +116,7 @@ class ContinuityTests(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
 
     def test_init_does_not_partially_overwrite_existing_material(self):
-        for path in ("docs/maintenance.md", WORK, "AGENTS.md", STATUS):
+        for path in (INDEX, WORK, STATUS):
             self.put(path, "# 原资料")
             saved = self.snapshot()
             self.call("init", *INIT, "--write", code=1)
@@ -144,6 +144,7 @@ class ContinuityTests(unittest.TestCase):
             self.skipTest("directory symlink unavailable")
         self.new(code=1)
         self.assertEqual([], list(outside.iterdir()))
+        (self.project / "docs").mkdir()
         (self.project / "docs/topics").symlink_to(outside, target_is_directory=True)
         self.call("context", "--topic", "订单", code=1)
 
@@ -345,9 +346,14 @@ class ContinuityTests(unittest.TestCase):
                 body += f"- 依赖：R-{i + 1}\n"
             entries.append(body)
         self.topic("长链", "".join(entries))
-        out = self.call("impact", "R-1199")
-        self.assertEqual(out.count("[约定]"), 1200)
-        self.assertIn("R-0 [约定]", out)
+        rows = []
+        for page in range(1, 30):
+            out = self.call("impact", "R-1199", "--page", str(page))
+            self.assertLess(len(out), 3350)
+            rows.extend(line.split()[0] for line in out.splitlines() if "[约定]" in line)
+            if "--page " not in out:
+                break
+        self.assertEqual(rows, sorted(f"R-{i}" for i in range(1200)))
 
     def test_cycle_reports_the_conflict(self):
         self.init()
@@ -407,24 +413,23 @@ class ContinuityTests(unittest.TestCase):
 
     def test_installable_payload_is_self_contained(self):
         installed = self.project.parent / "project-continuity"
-        for folder in ("agents", "references", "assets", "scripts"):
-            shutil.copytree(ROOT / folder, installed / folder)
-        shutil.copy(ROOT / "SKILL.md", installed)
-        self.script = installed / "scripts/continuity.py"
+        shutil.copytree(SKILL.parents[1], installed)
+        payload = installed / "skills/continuity"
+        self.script = payload / "scripts/continuity.py"
         self.init()
         self.new()
         self.call("check", "--strict")
-        self.assertIn("allow_implicit_invocation: false", (installed / "agents/openai.yaml").read_text(encoding="utf-8"))
+        self.assertIn("allow_implicit_invocation: true", (payload / "agents/openai.yaml").read_text(encoding="utf-8"))
 
     def test_skill_identity_matches_generated_instructions(self):
         self.init()
-        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
-        ui = (ROOT / "agents/openai.yaml").read_text(encoding="utf-8")
-        self.assertIn("\nname: project-continuity\n", skill)
+        skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        ui = (SKILL / "agents/openai.yaml").read_text(encoding="utf-8")
+        self.assertIn("\nname: continuity\n", skill)
         self.assertIn('display_name: "项目脉络"', ui)
         self.assertIn("$project-continuity", ui)
-        self.assertIn("$project-continuity", self.get("AGENTS.md"))
-        self.assertIn("scripts/continuity.py new", self.get("AGENTS.md"))
+        self.assertIn("project-continuity:continuity", self.get("AGENTS.md"))
+        self.assertNotIn("scripts/continuity.py", self.get("AGENTS.md"))
 
     def test_direct_handoff_survives_interrupted_navigation(self):
         self.init()

@@ -200,7 +200,8 @@ def selection(rules, keys, topics, actions, discuss):
             yield f"[{r.kind}，先核实，不能据此执行] {key} {r.location}"
         elif r.kind in allowed:
             label = "推断，未确认" if r.kind == "推断" else r.kind
-            yield f"[{label} · {r.data['来源']}] {key} {r.title} ({r.location})"
+            record = [f"[{label} · {r.data['来源']}] {key} {r.title} ({r.location})"]
             for name in ("适用", "结论", "依据", "理由", "验收", "重评"):
                 if name in r.data:
-                    yield f"  {name}：{r.data[name]}"
+                    record.append(f"  {name}：{r.data[name]}")
+            yield "\n".join(record)

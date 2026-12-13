@@ -1,0 +1,18 @@
+{
+  "name": "project-continuity",
+  "version": "1.0.0",
+  "description": "按项目启用，按任务读取需求、取舍与停点，在反馈改变方向时复核影响。",
+  "author": { "name": "Gnon-Golem" },
+  "homepage": "https://github.com/Gnon-Golem/project-continuity",
+  "repository": "https://github.com/Gnon-Golem/project-continuity",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "项目脉络",
+    "shortDescription": "延续已确认的需求与取舍，按需接手工作、修正理解和复查验收",
+    "longDescription": "面向已接入的项目。以项目内 Markdown 保存结论、来源与工作进展，按需核对变化。无后台监听、无整段聊天采集。",
+    "developerName": "Gnon-Golem",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": ["继续上次的工作，先说清目标、已确认的边界与未验项。", "这条反馈会改变哪些原来的决定？先讨论，不要改文件。"]
+  }
+}

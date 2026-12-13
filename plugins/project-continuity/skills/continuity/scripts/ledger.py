@@ -122,10 +122,8 @@ def apply_changes(root, changes, write):
 
 def empty_assets(name, zone):
     common = {"项目名称": text_line(name)}
-    yield Path("AGENTS.md"), template("AGENTS", **common, 时区=text_line(zone))
-    yield Path("PROJECT.md"), template("PROJECT", **common, 项目定位="待对齐", 核心取舍="待对齐")
-    yield Path("docs/maintenance.md"), template("maintenance-index", **common)
-    yield Path("docs/decisions.md"), template("decisions", **common)
+    yield Path("PROJECT.md"), template("PROJECT", **common, 时区=text_line(zone),
+                                       项目定位="待对齐", 核心取舍="待对齐")
     for rel, kind in VIEWS.items():
         intro, table = view_template(kind, name)
         yield rel, intro + block(kind, table) + "\n"

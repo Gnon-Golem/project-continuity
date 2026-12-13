@@ -2,20 +2,22 @@
 
 import io
 import sys
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import chdir, redirect_stderr, redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+SKILL = ROOT / "plugins/project-continuity/skills/continuity"
+sys.path.insert(0, str(SKILL / "scripts"))
 try:
     import continuity
 finally:
     sys.path.pop(0)
 
 
-def invoke(root, command, *args, code=0):
+def invoke(root, command, *args, code=0, cwd=None):
+    root = root.resolve()
     output = io.StringIO()
-    with redirect_stdout(output), redirect_stderr(output):
+    with chdir(cwd or root), redirect_stdout(output), redirect_stderr(output):
         try:
             status = continuity.main([command, str(root), *args])
         except SystemExit as exc:

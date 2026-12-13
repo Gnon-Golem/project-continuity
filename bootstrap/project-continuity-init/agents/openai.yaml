@@ -1,0 +1,7 @@
+interface:
+  display_name: "项目脉络接入"
+  short_description: "仅在明确选择时为指定项目接入或停用项目脉络，保留项目原有资料"
+  default_prompt: "用 $project-continuity-init 为当前项目接入项目脉络，复用已有规则。"
+
+policy:
+  allow_implicit_invocation: false
