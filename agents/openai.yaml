@@ -1,0 +1,7 @@
+interface:
+  display_name: "项目脉络"
+  short_description: "跨会话接手工作，延续已确认的需求与取舍，随用户反馈修正项目理解"
+  default_prompt: "用 $project-continuity 接手这个项目，先梳理当前目标、已确认的约定和下一步。"
+
+policy:
+  allow_implicit_invocation: false
