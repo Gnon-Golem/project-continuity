@@ -21,7 +21,7 @@ git clone https://github.com/Gnon-Golem/project-continuity.git ~/.agents/skills/
 下面是几种常见请求。
 
 - “用 $project-continuity 为这个项目建立台账。复用已有规则和维护说明，未知信息留空待对齐。”
-- “用 $project-continuity 接手这个旧 ID，先核实上轮动作有没有执行，再完成获准部分。”
+- “用 $project-continuity 接手这个工作 ID，先核实上轮动作有没有执行，再完成获准部分。”
 - “用 $project-continuity 重新看这条反馈影响哪些需求、设计和验收。先讨论，不改文件。”
 - “用 $project-continuity 将这次纠正更新到项目理解和相关方案里，保留历史。只改文档。”
 
@@ -51,10 +51,8 @@ python -B scripts/continuity.py check ./demo --strict
 
 新项目还没有约定。按[专题示例](references/project-understanding.md)补入有依据的条目，在 `PROJECT.md` 加相对链接。用 `impact` 反查影响。改完工作页，用 `sync` 预览、`sync --write` 同步两处导航。生成区里的手改内容会触发保护，区外手写内容保留。工具只核对结构、引用与同步情况，业务是否合格需要回看原约定和直接证据。
 
-## 旧项目和开发验证
+## 项目边界与验证
 
-本项目从 [project-worklog 的跨会话重构版本](https://github.com/Gnon-Golem/project-worklog/commit/e7916c3cee0e45f7a1e60061f71c5926d27bd42f) 独立发展。旧技能可以保留在原目录。需要本项目时显式调用 `$project-continuity`。同一台账一次只用一套技能写入。
-
-平铺、自定义路径、历史别名和人工维护的表格可继续使用。升级 Skill 不自动迁移文件。可以先加项目理解与专题导航，以后再决定是否采用自动同步。见[迁移与验证](references/migration-validation.md)和[版本保存边界](references/git-workflow.md)。
+Project Continuity 独立维护自己的记录格式。它只管理带有本项目标记的首页和导航，不导入其他工具的台账。已有项目规则需要保留时，按[首次接入](references/setup.md)处理。版本保存与发布见[Git 用法](references/git-workflow.md)。
 
 开发者在仓库根运行 `python -B -m unittest discover -s tests -v`。长期行为需要额外做[独立场景评估](tests/behavior.md)。维护者可从[设计记录](docs/design.md)了解主要选择、已知局限及下一轮实验。

@@ -2,9 +2,10 @@
 
 import re
 from dataclasses import dataclass
+from graphlib import CycleError, TopologicalSorter
 from urllib.parse import unquote
 
-from check_worklog import LINK, has_unfilled_placeholder, local_path, visible_lines
+from records import LINK, has_unfilled_placeholder, local_path, visible_lines
 
 KEY = r"R-[\w-]+"
 HEADER = re.compile(r"### (" + KEY + r")\s+(.+)")
@@ -136,43 +137,42 @@ def load_rules(root, *, for_impact=False):
             check_links(root, page, rule.data["依据"])
             rules[rule.key] = rule
 
-    # 从已退役的历史页仍可追到其替代链。现行约定不得继承未确认材料。
-    done = set()
-
-    def visit(key, path):
-        if key in path:
-            raise ValueError(f"约定循环引用 {key}")
-        if key in done:
-            return
-        rule = rules[key]
-        for ref in rule.depends + items(rule.data.get("替代为", "")):
+    # 依赖及替代关系都必须无环。影响查询只沿依赖，不把后继误当作前提。
+    order = TopologicalSorter()
+    for key, rule in rules.items():
+        refs = rule.depends + items(rule.data.get("替代为", ""))
+        for ref in refs:
             if ref not in rules:
                 raise ValueError(f"{key} 引用了不存在的 {ref}")
-            if (not for_impact and rule.kind in CURRENT | {"推断"}
-                    and rules[ref].kind not in CURRENT):
+            if not for_impact and rule.kind in CURRENT | {"推断"} and rules[ref].kind not in CURRENT:
                 raise ValueError(f"{key} 依赖未确认或失效的 {ref}，须重新评估")
-            visit(ref, path | {key})
-        done.add(key)
-
-    for key in rules:
-        visit(key, set())
+        order.add(key, *refs)
+    try:
+        order.prepare()
+    except CycleError as exc:
+        raise ValueError("约定循环引用 " + " → ".join(exc.args[1])) from exc
     return rules
 
 
 def related(rules, keys, reverse=False):
-    """展开选中的依赖，或反查受影响的判断。不以关键词相似度推断替代关系。"""
+    """只访问可达依赖，反查时一次构建反向关系。"""
     found = set(keys)
     missing = found.difference(rules)
     if missing:
         raise ValueError("未知约定 " + "、".join(sorted(missing)))
-    while True:
-        if reverse:
-            more = {r.key for r in rules.values() if found.intersection(r.depends)}
-        else:
-            more = {ref for key in found for ref in rules[key].depends}
-        if more <= found:
-            return found
-        found.update(more)
+    dependents = {}
+    if reverse:
+        for rule in rules.values():
+            for ref in rule.depends:
+                dependents.setdefault(ref, []).append(rule.key)
+    pending = list(found)
+    while pending:
+        current = pending.pop()
+        for ref in dependents.get(current, ()) if reverse else rules[current].depends:
+            if ref not in found:
+                found.add(ref)
+                pending.append(ref)
+    return found
 
 
 def verify_refs(rules, fields):

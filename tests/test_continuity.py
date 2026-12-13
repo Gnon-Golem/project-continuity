@@ -7,10 +7,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from fixture_tools import ROOT, invoke
+
 CLI = ROOT / "scripts/continuity.py"
 GOAL = "2026-05-12-数量校验"
-ALIAS = "2026-04-22-旧校验"
+OTHER = "2026-04-22-方案复核"
 WORK = f"logs/订单/{GOAL}/工作.md"
 INIT = ("--name", "演示", "--timezone", "Asia/Shanghai")
 INDEX = "logs/INDEX.md"
@@ -24,10 +25,10 @@ RULE = """### R-error 错误响应
 - 依据：5 月 12 日用户对订单接口的要求
 - 验收：无效数量返回 COUNT_INVALID。
 """
-FACT = """### R-legacy 兼容性
+FACT = """### R-offline 离线使用
 
 - 性质：事实
-- 适用：旧版导入
+- 适用：离线导入
 - 结论：v1 存在离线读者。
 - 来源：实测
 - 依据：5 月 1 日离线读回
@@ -52,6 +53,8 @@ class ContinuityTests(unittest.TestCase):
         self.script = CLI
 
     def call(self, action, *args, code=0):
+        if self.script == CLI:
+            return invoke(self.project, action, *args, code=code)
         res = subprocess.run([sys.executable, "-B", str(self.script), action,
                               str(self.project), *args], check=False, text=True, capture_output=True, timeout=20)
         result = res.stdout + res.stderr
@@ -113,7 +116,7 @@ class ContinuityTests(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
 
     def test_init_does_not_partially_overwrite_existing_material(self):
-        for path in ("docs/maintenance.md", f"logs/{GOAL}.md"):
+        for path in ("docs/maintenance.md", WORK, "AGENTS.md", STATUS):
             self.put(path, "# 原资料")
             saved = self.snapshot()
             self.call("init", *INIT, "--write", code=1)
@@ -123,7 +126,7 @@ class ContinuityTests(unittest.TestCase):
     def test_invalid_names_dates_and_partial_templates_never_create_work(self):
         self.init()
         before = self.snapshot()
-        for topic in ("../outside", "资料", "原记录", "CON", "abc|def", "a/b"):
+        for topic in ("../outside", "CON", "abc|def", "a/b"):
             self.new(topic=topic, code=1)
         for key in ("2026-02-30-test", "2026-01-01-../../x", "bad"):
             self.new(key=key, code=1)
@@ -147,7 +150,7 @@ class ContinuityTests(unittest.TestCase):
     def test_spaced_paths_status_crlf_and_unrelated_owner_survive_sync(self):
         self.init()
         self.new()
-        self.new("--owner", "同事", topic="销售 (新版)", key=ALIAS)
+        self.new("--owner", "同事", topic="销售 (新版)", key=OTHER)
         self.put(STATUS, self.get(STATUS).replace("\n", "\r\n") + "\r\n保留手稿\r\n")
         self.change(WORK, "准备样例", "对照[输入](资料/input.json) | 复评")
         self.assertIn("未同步", self.call("check", code=1))
@@ -167,7 +170,7 @@ class ContinuityTests(unittest.TestCase):
         self.new()
         self.change(STATUS, "准备样例", "同事已修改")
         before = self.snapshot()
-        self.assertIn("外部编辑", self.new(key=ALIAS, code=1))
+        self.assertIn("外部编辑", self.new(key=OTHER, code=1))
         self.call("sync", "--write", code=1)
         self.assertEqual(before, self.snapshot())
 
@@ -183,22 +186,26 @@ class ContinuityTests(unittest.TestCase):
         self.call("sync", "--write")
         self.assertEqual(complete, self.snapshot())
 
-    def test_dropped_work_or_alias_cannot_be_silently_removed(self):
+    def test_dropped_work_cannot_be_silently_removed(self):
         self.init()
         self.new()
-        self.change(WORK, "旧 ID：无", "旧 ID：" + ALIAS)
-        self.call("sync", "--write")
-        self.assertIn(GOAL, self.call("context", "--work", ALIAS))
-        self.new(key=ALIAS, code=1)
-        self.change(WORK, "旧 ID：" + ALIAS, "旧 ID：无")
-        self.call("sync", "--write", code=1)
-        (self.project / WORK).unlink()
+        shutil.rmtree((self.project / WORK).parent)
         self.assertIn(GOAL, self.call("sync", "--write", code=1))
+
+    def test_duplicate_ids_across_topics_cannot_be_resumed(self):
+        self.init()
+        self.new()
+        self.put(WORK.replace("订单", "报价"), self.get(WORK))
+        before = self.snapshot()
+        self.call("context", "--work", GOAL, code=1)
+        self.call("sync", "--write", code=1)
+        self.call("check", "--strict", code=1)
+        self.assertEqual(before, self.snapshot())
 
     def test_new_cannot_reuse_id_of_disappeared_work(self):
         self.init()
         self.new()
-        (self.project / WORK).unlink()
+        shutil.rmtree((self.project / WORK).parent)
         self.assertIn("已在索引", self.new(code=1))
         self.assertFalse((self.project / WORK).exists())
 
@@ -231,12 +238,12 @@ class ContinuityTests(unittest.TestCase):
 
     def test_action_finds_other_topics_and_transitive_dependencies(self):
         self.init()
-        self.topic("兼容", FACT)
-        self.topic("协议", RULE + "- 依赖：R-legacy\n")
+        self.topic("离线", FACT)
+        self.topic("协议", RULE + "- 依赖：R-offline\n")
         self.topic("文档", RULE.replace("R-error", "R-doc").replace("新增错误响应、错误码", "全项目"))
         self.topic("无关", RULE.replace("R-error", "R-unused").replace("新增错误响应", "修改价格"))
         answer = self.call("context", "--action", "计划新增错误响应")
-        for expected in ("R-doc", "R-legacy", "R-error", "COUNT_INVALID", "实测"):
+        for expected in ("R-doc", "R-offline", "R-error", "COUNT_INVALID", "实测"):
             self.assertIn(expected, answer)
         self.assertNotIn("R-unused", answer)
         self.assertNotIn("R-error", self.call("context", "--topic", "订单"))
@@ -315,19 +322,41 @@ class ContinuityTests(unittest.TestCase):
         self.init()
         self.topic("协议", RULE)
         self.new("--rule", "R-error")
-        self.new("--rule", "R-error", key=ALIAS)
+        self.new("--rule", "R-error", key=OTHER)
         self.change(WORK, "进行中", "已关闭，完成")
         self.call("sync", "--write")
         self.topic("协议", RULE.replace("约定", "已替代") + "- 替代为：R-next\n"
                    + RULE.replace("R-error", "R-next").replace("COUNT_INVALID", "COUNT_BAD"))
-        self.call("context", "--work", ALIAS, code=1)
+        self.call("context", "--work", OTHER, code=1)
         self.call("check", code=1)
-        self.change(f"logs/订单/{ALIAS}/工作.md", "R-error", "R-next")
+        self.change(f"logs/订单/{OTHER}/工作.md", "R-error", "R-next")
         self.call("check", "--strict")
         self.assertIn(GOAL, self.call("impact", "R-error"))
         out = self.call("context", "--topic", "协议")
         self.assertIn("COUNT_BAD", out)
         self.assertNotIn("COUNT_INVALID", out)
+
+    def test_long_dependency_chain_is_walked_without_recursion(self):
+        self.init()
+        entries = []
+        for i in range(1200):
+            body = RULE.replace("R-error", f"R-{i}")
+            if i < 1199:
+                body += f"- 依赖：R-{i + 1}\n"
+            entries.append(body)
+        self.topic("长链", "".join(entries))
+        out = self.call("impact", "R-1199")
+        self.assertEqual(out.count("[约定]"), 1200)
+        self.assertIn("R-0 [约定]", out)
+
+    def test_cycle_reports_the_conflict(self):
+        self.init()
+        self.topic("循环", RULE + "- 依赖：R-sample\n" +
+                   RULE.replace("R-error", "R-sample") + "- 依赖：R-error\n")
+        error = self.call("check", code=1)
+        self.assertIn("循环引用", error)
+        self.assertIn("R-sample", error)
+        self.assertIn("R-error", error)
 
     def test_five_revisions_keep_only_latest_without_rewriting_other_material(self):
         self.init()
@@ -364,16 +393,16 @@ class ContinuityTests(unittest.TestCase):
         self.assertNotIn("目标2", result)
         self.call("check", code=1)
 
-    def test_legacy_manual_layout_has_no_automatic_writes(self):
-        self.put(INDEX, f"| 工作 ID | 目标 |\n| --- | --- |\n| {GOAL} | [旧记录]({GOAL}.md) |\n")
-        self.put(STATUS, "| 工作 ID | 状态 | 工作页 |\n| --- | --- | --- |\n")
-        self.put(f"logs/{GOAL}.md", "# 旧页\n- 目标与授权：离线\n- 状态：已关闭，完成\n- 停点与证据：完成\n- 下一步：无\n")
-        self.put(f"logs/{ALIAS}.md", "旧资料")
+    def test_unmanaged_projects_are_not_adopted(self):
+        self.put("PROJECT.md", "# 私有项目记录")
+        self.put(INDEX, "# 手写轮次表")
+        self.put(STATUS, "# 现有项目进度")
         before = self.snapshot()
-        self.call("check", "--strict")
-        self.assertIn(ALIAS, self.call("check", "--inventory", "--strict", code=1))
-        self.assertIn("离线", self.call("context", "--work", GOAL))
+        self.call("init", *INIT, "--write", code=1)
+        self.call("context", "--topic", "订单", code=1)
         self.call("sync", "--write", code=1)
+        self.new(code=1)
+        self.call("check", code=1)
         self.assertEqual(before, self.snapshot())
 
     def test_installable_payload_is_self_contained(self):
@@ -397,23 +426,32 @@ class ContinuityTests(unittest.TestCase):
         self.assertIn("$project-continuity", self.get("AGENTS.md"))
         self.assertIn("scripts/continuity.py new", self.get("AGENTS.md"))
 
-    def test_legacy_cli_and_current_cli_share_work_ids_and_views(self):
-        self.script = ROOT / "scripts/worklog.py"
+    def test_direct_handoff_survives_interrupted_navigation(self):
+        self.init()
+        self.topic("协议", RULE)
+        self.new("--rule", "R-error")
+        self.put(INDEX, b"\\xff")
+        self.put(STATUS, b"\\xff")
+        self.assertIn(GOAL, self.call("context", "--work", GOAL))
+        self.assertIn(GOAL, self.call("impact", "R-error"))
+        self.assertIn("COUNT_INVALID", self.call("context", "--action", "新增错误响应"))
+        self.call("check", code=1)
+        self.call("sync", "--write", code=1)
+
+    def test_work_id_not_a_path_or_glob(self):
         self.init()
         self.new()
-        old_context = self.call("context", "--work", GOAL)
+        for key in ("*", "../订单", "2026-05-12-*", "2026-02-30-日期"):
+            self.call("context", "--work", key, code=1)
+
+    def test_missing_or_foreign_navigation_is_not_overwritten(self):
+        self.init()
+        self.new()
+        self.change(STATUS, "project-continuity:v1:", "another-tool:v2:")
         before = self.snapshot()
-        self.script = CLI
-        self.assertEqual(old_context, self.call("context", "--work", GOAL))
-        self.assertIn("<!-- worklog:index ", self.get(INDEX))
-        self.assertIn("<!-- worklog:status ", self.get(STATUS))
-        self.call("sync", "--write")
+        self.call("sync", "--write", code=1)
+        self.new(key=OTHER, code=1)
         self.assertEqual(before, self.snapshot())
-        self.change(WORK, "准备样例", "核实现有方案")
-        self.call("sync", "--write")
-        self.script = ROOT / "scripts/worklog.py"
-        self.call("check", "--strict")
-        self.assertIn("核实现有方案", self.call("context", "--work", GOAL))
 
     def test_forward_fixtures_are_reproducible(self):
         for name in ("design", "correction"):

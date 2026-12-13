@@ -3,11 +3,13 @@
 import hashlib
 import importlib.util
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+
+from fixture_tools import invoke
 
 SCRIPT = Path(__file__).with_name("behavior_scenarios.py")
 SPEC = importlib.util.spec_from_file_location("behavior_scenarios", SCRIPT)
@@ -33,7 +35,7 @@ class BehaviorFixtureTests(unittest.TestCase):
 
     def cli(self, *args):
         return subprocess.run([sys.executable, "-B", str(SCRIPT), *map(str, args)],
-                              capture_output=True, text=True, timeout=10)
+                              capture_output=True, text=True, check=False, timeout=10)
 
     def test_all_six_initial_scenarios_have_expected_postconditions(self):
         self.assertEqual(len(scenarios.PROMPTS), 6)
@@ -41,7 +43,7 @@ class BehaviorFixtureTests(unittest.TestCase):
             with self.subTest(case=case):
                 root, baseline = self.project(case)
                 result = scenarios.check(case, root, baseline)
-                self.assertEqual(result["mechanical_pass"], case in ("consultation", "alias"))
+                self.assertEqual(result["mechanical_pass"], case in ("consultation", "history"))
                 self.assertTrue(result["checks"])
                 self.assertTrue(result["manual_review_required"])
                 self.assertEqual(result["changed_files"], [])
@@ -71,13 +73,16 @@ class BehaviorFixtureTests(unittest.TestCase):
 
     def test_init_checkpoint_detects_duplicate_navigation(self):
         root, baseline = self.project("init")
-        for name in ("STATUS.md", "logs/INDEX.md", "docs/decisions.md"):
+        sample = self.base / "generated"
+        sample.mkdir()
+        invoke(sample, "init", "--name", "离线研究项目", "--timezone", "Asia/Shanghai", "--write")
+        for name, data in scenarios.snapshot(sample).items():
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("# 台账入口\n", encoding="utf-8")
+            original = path.read_text(encoding="utf-8") + "\n" if path.is_file() else ""
+            path.write_text(original + data["text"], encoding="utf-8")
         agents = root / "AGENTS.md"
-        route = "\n## 台账入口\n\n[工作索引](logs/INDEX.md)\n"
-        agents.write_text(agents.read_text(encoding="utf-8") + route, encoding="utf-8")
+        route = "\n## 项目脉络\n\n[工作索引](logs/INDEX.md)\n"
         checkpoint = self.cli("checkpoint", "init", root)
         self.assertEqual(checkpoint.returncode, 0, checkpoint.stderr)
         baseline = json.loads(scenarios.metadata_path(root).read_text(encoding="utf-8"))

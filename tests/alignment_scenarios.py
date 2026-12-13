@@ -1,11 +1,10 @@
 """在隔离目录创建新对话使用的合成资料。只把目标目录与请求交给评估者。"""
 
 import argparse
-import subprocess
-import sys
 from pathlib import Path
 
-SKILL = Path(__file__).resolve().parents[1]
+from fixture_tools import invoke
+
 OLD = "2026-05-12-通知"
 OPEN = "2026-05-22-搜索"
 PROMPTS = {
@@ -62,8 +61,7 @@ def create(case, root):
     root.mkdir(parents=True, exist_ok=False)
 
     def call(command, *args):
-        subprocess.run([sys.executable, "-B", str(SKILL / "scripts/continuity.py"),
-                        command, str(root), *args], check=True, stdout=subprocess.DEVNULL)
+        invoke(root, command, *args)
 
     def put(path, body):
         dest = root / path
